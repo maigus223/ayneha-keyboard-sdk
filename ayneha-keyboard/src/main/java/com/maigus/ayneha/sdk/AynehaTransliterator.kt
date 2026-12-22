@@ -37,15 +37,18 @@ object AynehaTransliterator {
         'h' to "H", 'š' to "SH", 'ŋ' to "NG", 'ɲ' to "NY"
     )
 
-    /** Digraphes prioritaires (règle 2), toujours testés avant les conditionnés. "ng" est prioritaire et gourmand. */
+    /**
+     * Digraphes prioritaires (règle 2), toujours testés avant les conditionnés.
+     * Depuis la version 1.3.0, comme sur ayneha.org (règle de l'auteur du 13 oct. 2026) : « ng » n'est plus
+     * un digraphe (n puis g ; Ŋ ne s'obtient qu'avec ŋ), et « gn » + voyelle donne G muette + N.
+     */
     private val PRIORITY_DIGRAPHS: List<Pair<String, String>> = listOf(
-        "ng" to "NG", "sh" to "SH", "dj" to "DJ"
+        "sh" to "SH", "dj" to "DJ"
     )
 
     /** Digraphes conditionnés par une voyelle suivante (règle 2), avec leurs exclusions. */
     private data class ConditionedDigraph(val pattern: String, val key: String, val excludedIfFollowedBy: String?)
     private val CONDITIONED_DIGRAPHS: List<ConditionedDigraph> = listOf(
-        ConditionedDigraph("gn", "NY", null),
         ConditionedDigraph("ny", "NY", null),
         ConditionedDigraph("ni", "NY", "nii"),
         ConditionedDigraph("di", "DJ", "dii")
@@ -67,7 +70,7 @@ object AynehaTransliterator {
     // ------------------------------------------------------------------
 
     private enum class Category { VOWEL, CONSONANT, OTHER }
-    private data class Token(val key: String, val category: Category, var accent: AynehaCodepoints.Accent?)
+    private data class Token(var key: String, val category: Category, var accent: AynehaCodepoints.Accent?)
 
     // ------------------------------------------------------------------
     // 9. Chiffres
@@ -86,7 +89,8 @@ object AynehaTransliterator {
     private val MIRROR_PAIRS: Map<Char, Char> = mapOf(
         '(' to ')', ')' to '(', '[' to ']', ']' to '[', '{' to '}', '}' to '{'
     )
-    private const val ARABIC_QUESTION_MARK = '\u061F'
+    /** Point d'interrogation en miroir (U+2E2E), comme le transcripteur de ayneha.org et le lexique 04 : AYNEHA s'écrit de droite à gauche. */
+    private const val QUESTION_MARK_RTL = '\u2E2E'
 
     private fun transliterateOther(run: String): String {
         val sb = StringBuilder(run.length)
@@ -94,7 +98,7 @@ object AynehaTransliterator {
             when {
                 c == ',' -> sb.append(AynehaCodepoints.VIRGULE)
                 c == ';' -> sb.append(AynehaCodepoints.POINT_VIRGULE)
-                c == '?' -> sb.append(ARABIC_QUESTION_MARK)
+                c == '?' -> sb.append(QUESTION_MARK_RTL)
                 MIRROR_PAIRS.containsKey(c) -> sb.append(MIRROR_PAIRS.getValue(c))
                 else -> sb.append(c)
             }
@@ -198,13 +202,11 @@ object AynehaTransliterator {
                     val nPos = i + 1
                     val nIsDoubled = nPos + 1 < n && lower[nPos + 1] == 'n'
                     val nFollowedByVowel = nPos + 1 < n && isVowelLookahead(lower[nPos + 1])
-                    // "voyelle + ng" (ang, ing, ong) n'est jamais une nasalisation : "ng" est
-                    // capté en priorité comme consonne Ŋ séparée (règle 2), donc le "n" doit
-                    // rester disponible pour être ré-évalué comme début du digraphe "ng".
-                    val nFollowedByG = nPos + 1 < n && lower[nPos + 1] == 'g'
+                    // Depuis 1.3.0 (comme sur ayneha.org), « ng » n'est plus un digraphe :
+                    // voyelle + n + g se nasalise comme devant toute autre consonne (kanga -> kã-ga).
                     val nIsWordFinal = nPos == n - 1
                     val wordFinalException = nIsWordFinal && n > 3
-                    val excluded = nIsDoubled || nFollowedByVowel || nFollowedByG || wordFinalException
+                    val excluded = nIsDoubled || nFollowedByVowel || wordFinalException
                     if (!excluded) {
                         tokens += Token(key, Category.VOWEL, AynehaCodepoints.Accent.NASALISE)
                         i += 2
@@ -278,6 +280,16 @@ object AynehaTransliterator {
     private fun transliterateWord(word: String): String {
         val tokens = tokenizeWord(word)
         applyMuteConsonants(tokens)
+        // Règle de l'auteur (21 déc. 2026), comme sur ayneha.org - en début de mot, n devant une consonne :
+        // nb -> mb, np -> mp (nbala -> mbala) ; nm -> mm ; devant toute autre consonne -> ŋ (nda -> ŋda, nga -> ŋga).
+        if (tokens.size > 1 && tokens[0].category == Category.CONSONANT && tokens[0].key == "N" &&
+            tokens[0].accent == AynehaCodepoints.Accent.MUET && tokens[1].category == Category.CONSONANT) {
+            when (tokens[1].key) {
+                "B", "P" -> tokens[0].key = "M"
+                "M" -> { if (tokens[1].accent == null) tokens[1].accent = AynehaCodepoints.Accent.DOUBLE; tokens.removeAt(0) }
+                else -> tokens[0].key = "NG"
+            }
+        }
         val sb = StringBuilder(word.length)
         for (t in tokens) {
             resolveToken(t)?.let { sb.append(it) }
@@ -338,6 +350,8 @@ object AynehaTransliterator {
         // Normalisation NFC : "e" + accent combinant (U+0300) devient "è", "o" + U+0302 devient "ô",
         // pour que les saisies décomposées (certains claviers/copier-coller) soient reconnues.
         val normalized = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+            // Voyelles ouvertes nasalisées : elles prennent le glyphe de la voyelle nasalisée (choix de l'auteur).
+            .replace("\u025B\u0303", "ẽ").replace("\u0254\u0303", "õ")
         val paragraphs = normalized.split("\n")
         val transformed = paragraphs.map { paragraph ->
             paragraph.split(" ").joinToString(" ") { block -> transliterateBlock(block) }

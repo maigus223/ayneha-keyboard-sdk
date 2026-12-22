@@ -128,8 +128,9 @@ dans un `Char`.
   vaut un `Char`. Éviter `length`, `[i]`, `substring`, `reversed()` sur du
   texte AYNEHA ; utiliser `codePointCount`, `offsetByCodePoints`,
   `StringBuilder.reverse()` (qui préserve les paires), `Character.toChars`.
-- Les textes déjà saisis avec l'ancienne plage restent affichables : la police
-  fournie (`ayneha_pro.ttf`, v3.0, transition) contient les deux plages.
+- Depuis la version 1.3.0, la police fournie est Ayneha Pro 4.0 : elle ne contient
+  plus que la plage U+10FF7C-U+10FFDD. Un texte saisi avec l'ancienne plage
+  (U+E000-U+E061) doit d'abord être converti vers la nouvelle plage pour s'afficher.
 
 ## Personnalisation visuelle
 
@@ -212,6 +213,20 @@ digramme dédié (ex. `n`+labiale).
 Ces 6 tests ont été vérifiés par compilation et exécution réelle (JVM,
 Kotlin 1.9.24) avant livraison.
 
+## Version 1.3.0 (21 déc. 2026)
+
+- Police Ayneha Pro 4.0.
+- Translittération alignée sur le transcripteur de ayneha.org (version 4.0) :
+  - en début de mot, `n` devant une consonne : `nb`, `np` → `mb`, `mp` (`nbala` → mbala) ; `nm` → `mm` ;
+    devant toute autre consonne → `ŋ` (`nw` → ŋw, `ng` → ŋg, `nt` → ŋt, `nl` → ŋl, `ns` → ŋs, `nc` → ŋc, `nr` → ŋr, `nd` → ŋd) ;
+  - comme sur ayneha.org (règles du 13 oct. 2026) : `ng` n'est plus un digraphe (n puis g ; Ŋ ne s'obtient
+    qu'avec `ŋ`), et `gn` + voyelle donne G muette + N ;
+  - le point d'interrogation devient `⸮` (U+2E2E, en miroir), comme dans le lexique 04 de l'auteur :
+    AYNEHA s'écrit de droite à gauche ;
+  - `ɛ̃` et `ɔ̃` prennent le glyphe de `ẽ` et `õ`.
+- Tests unitaires de ces règles (`AynehaTransliteratorTest`).
+- Application de démonstration : version 1.3 (versionCode 4).
+
 ## Voyelles ouvertes à saisie directe (version 1.2.0)
 
 Le `è` (e accent grave) est une voyelle **E ouvert**, comme le `ɛ` ; le `ô` (o
@@ -262,7 +277,7 @@ rangées 10-10-7 (première touche de chaque rangée à l'extrême droite).
 - **Code du SDK** (`ayneha-keyboard`, `sample`) : **GNU LGPL v3.0** — voir [`LICENSE`](LICENSE) (texte complet de la GPLv3) et [`COPYING.LESSER`](COPYING.LESSER) (permissions additionnelles de la LGPL, comme recommandé par la Free Software Foundation).
   - Toute modification du SDK lui-même doit rester publiée sous la même licence.
   - Une application tierce qui **intègre** ce SDK (même fermée ou commerciale) n'est **pas obligée** d'être open source, contrairement à la GPL stricte — c'est le but de la LGPL pour une bibliothèque destinée à être réutilisée.
-- **Police AYNEHA (Ayneha Pro, v3.0)** : SIL Open Font License 1.1 — voir [`OFL.txt`](OFL.txt). Le fichier de police doit toujours être accompagné de cette licence lors de toute redistribution.
+- **Police AYNEHA (Ayneha Pro, v4.0)** : SIL Open Font License 1.1 — voir [`OFL.txt`](OFL.txt). Le fichier de police doit toujours être accompagné de cette licence lors de toute redistribution.
 - **Nom « AYNEHA », logos et identité visuelle** : non couverts par la LGPL ; contacter l'auteur avant tout usage commercial ou en tant que marque.
 
 *Code: GNU LGPL v3.0 (see LICENSE + COPYING.LESSER). Font: SIL OFL 1.1 (see OFL.txt). The AYNEHA name, logos and visual identity are not covered by the LGPL.*
